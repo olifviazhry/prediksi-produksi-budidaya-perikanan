@@ -176,7 +176,24 @@ FITUR_X = ["tahun", "kecamatan", "jumlah_komoditas", "pelaku_budidaya", "jumlah_
 def jalankan_prediksi(df_input: pd.DataFrame) -> np.ndarray:
     data = df_input[FITUR_X].copy()
     data["kecamatan"] = le_kec.transform(data["kecamatan"].astype(str))
-    X_scaled = scaler_x.transform(data)
+
+    # Menyesuaikan nama & urutan kolom otomatis agar sama persis dengan scaler_X.pkl
+    if hasattr(scaler_x, "feature_names_in_"):
+        kolom_sesuai = {}
+        for col_asli in scaler_x.feature_names_in_:
+            col_norm = str(col_asli).strip().lower().replace(" ", "_")
+            if "kecamatan" in col_norm:
+                kolom_sesuai[col_asli] = data["kecamatan"]
+            elif col_norm in data.columns:
+                kolom_sesuai[col_asli] = data[col_norm]
+            else:
+                st.error(f"Kolom '{col_asli}' pada scaler_X tidak ditemukan di data input.")
+                st.stop()
+        X_siap = pd.DataFrame(kolom_sesuai)
+    else:
+        X_siap = data.to_numpy()
+
+    X_scaled = scaler_x.transform(X_siap)
     y_pred_scaled = model.predict(X_scaled)
     y_pred = scaler_y.inverse_transform(np.array(y_pred_scaled).reshape(-1, 1)).flatten()
     return np.maximum(y_pred, 0)
