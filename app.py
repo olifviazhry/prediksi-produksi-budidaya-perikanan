@@ -151,8 +151,11 @@ def load_artifacts():
 
 @st.cache_data
 def load_data_and_map():
-    df = pd.read_excel("data.xlsx")
-    df.columns = df.columns.str.strip().str.lower()
+    try:
+        df = pd.read_excel("data.xlsx")
+        df.columns = df.columns.str.strip().str.lower()
+    except Exception:
+        df = pd.DataFrame()
     with open("garut_kecamatan.geojson", "r", encoding="utf-8") as f:
         geojson = json.load(f)
     return df, geojson
@@ -170,6 +173,9 @@ KOLOM_MODEL = [
     "kode_kec",
 ]
 
+# Kamus pencocokan aman (mengabaikan huruf besar/kecil & spasi berlebih)
+MAP_LE = {str(cls).strip().lower(): cls for cls in le.classes_}
+
 
 def jalankan_prediksi_array(X_df: pd.DataFrame) -> np.ndarray:
     X_ordered = X_df[KOLOM_MODEL].astype(float)
@@ -179,19 +185,47 @@ def jalankan_prediksi_array(X_df: pd.DataFrame) -> np.ndarray:
     return np.maximum(y_pred, 0)
 
 
-# Menyiapkan data baseline tiap kecamatan dari data.xlsx untuk peta awal
-df_work = df_hist.copy()
-if "kecamatan" not in df_work.columns and "kode_kec" in df_work.columns:
-    df_work["kecamatan"] = le.inverse_transform(df_work["kode_kec"].astype(int))
-elif "kecamatan" in df_work.columns:
-    df_work["kecamatan"] = df_work["kecamatan"].astype(str).str.strip()
-    if "kode_kec" not in df_work.columns:
-        df_work["kode_kec"] = le.transform(df_work["kecamatan"])
+# Menyiapkan data baseline seluruh kecamatan secara aman tanpa risiko label asing
+df_master = pd.DataFrame({"kecamatan": list(le.classes_)})
+df_master["kode_kec"] = le.transform(df_master["kecamatan"])
 
-if "tahun" in df_work.columns:
-    df_work = df_work.sort_values("tahun")
+if not df_hist.empty:
+    df_work = df_hist.copy()
+    if "kecamatan" in df_work.columns:
+        df_work["kecamatan"] = df_work["kecamatan"].astype(str).str.strip().str.lower().map(MAP_LE)
+        df_work = df_work.dropna(subset=["kecamatan"])
+    elif "kode_kec" in df_work.columns:
+        df_work["kode_kec"] = pd.to_numeric(df_work["kode_kec"], errors="coerce")
+        df_work = df_work[df_work["kode_kec"].isin(range(len(le.classes_)))]
+        df_work["kecamatan"] = le.inverse_transform(df_work["kode_kec"].astype(int))
 
-df_baseline = df_work.groupby("kecamatan", as_index=False).last()
+    if "tahun" in df_work.columns:
+        df_work = df_work.sort_values("tahun")
+
+    if not df_work.empty and "kecamatan" in df_work.columns:
+        df_grouped = df_work.groupby("kecamatan", as_index=False).last()
+        df_baseline = df_master.merge(df_grouped.drop(columns=["kode_kec"], errors="ignore"), on="kecamatan", how="left")
+    else:
+        df_baseline = df_master.copy()
+else:
+    df_baseline = df_master.copy()
+
+# Isi nilai default jika ada kolom/kecamatan yang kosong di data historis
+default_fitur = {
+    "jumlah_komoditas": 5,
+    "pelaku_budidaya": 100,
+    "luas_lahan": 10.0,
+    "jumlah_benih": 10000,
+}
+for col_f, val_def in default_fitur.items():
+    if col_f not in df_baseline.columns:
+        df_baseline[col_f] = val_def
+    else:
+        median_val = pd.to_numeric(df_baseline[col_f], errors="coerce").median()
+        df_baseline[col_f] = pd.to_numeric(df_baseline[col_f], errors="coerce").fillna(
+            val_def if pd.isna(median_val) else median_val
+        )
+
 kolom_target_hist = next(
     (c for c in ["hasil_produksi", "produksi", "hasil_produksi_kg"] if c in df_baseline.columns),
     None,
@@ -267,7 +301,6 @@ with col_kiri:
         st.markdown('<div class="section-title">✍️ Prediksi Manual</div>', unsafe_allow_html=True)
         kecamatan = st.selectbox("Nama Kecamatan", options=daftar_kecamatan, index=0)
 
-        # Mengambil nilai awal dari data historis kecamatan terpilih
         row_def = df_baseline[df_baseline["kecamatan"] == kecamatan]
         def_kom = int(row_def["jumlah_komoditas"].values[0]) if not row_def.empty else 5
         def_pel = int(row_def["pelaku_budidaya"].values[0]) if not row_def.empty else 100
@@ -302,29 +335,46 @@ if uploaded_file is not None:
     kolom_hilang = set(kolom_numerik_wajib) - set(df_up.columns)
 
     if kolom_hilang or ("kode_kec" not in df_up.columns and "kecamatan" not in df_up.columns):
-        st.error("❌ Kolom wajib tidak lengkap. Pastikan memuat: jumlah_komoditas, pelaku_budidaya, luas_lahan, jumlah_benih, dan kode_kec (atau kecamatan).")
+        st.error(
+            "❌ Kolom wajib tidak lengkap. Pastikan memuat: jumlah_komoditas, pelaku_budidaya, "
+            "luas_lahan, jumlah_benih, dan kode_kec (atau kecamatan)."
+        )
     else:
+        valid_upload = True
         if "kode_kec" not in df_up.columns and "kecamatan" in df_up.columns:
-            df_up["kecamatan"] = df_up["kecamatan"].astype(str).str.strip()
-            df_up["kode_kec"] = le.transform(df_up["kecamatan"])
+            kec_mapped = df_up["kecamatan"].astype(str).str.strip().str.lower().map(MAP_LE)
+            if kec_mapped.isna().any():
+                tidak_dikenal = df_up.loc[kec_mapped.isna(), "kecamatan"].unique().tolist()
+                st.error(f"❌ Nama kecamatan tidak dikenali: {tidak_dikenal}")
+                valid_upload = False
+            else:
+                df_up["kecamatan"] = kec_mapped
+                df_up["kode_kec"] = le.transform(df_up["kecamatan"])
         elif "kecamatan" not in df_up.columns and "kode_kec" in df_up.columns:
             df_up["kecamatan"] = le.inverse_transform(df_up["kode_kec"].astype(int))
 
-        y_pred_up = jalankan_prediksi_array(df_up)
-        df_up["hasil_prediksi_kg"] = y_pred_up.astype(int)
-        df_hasil_excel = df_up
-        mode_excel = True
+        if valid_upload:
+            for col_num in KOLOM_MODEL:
+                if df_up[col_num].isnull().any() or not pd.api.types.is_numeric_dtype(df_up[col_num]):
+                    st.error(f"❌ Kolom {col_num} harus berisi angka dan tidak boleh kosong.")
+                    valid_upload = False
+                    break
 
-        # Perbarui nilai peta berdasarkan data Excel yang diunggah
-        ringkas_up = df_up.groupby("kecamatan", as_index=False)["hasil_prediksi_kg"].mean()
-        df_peta = df_peta.drop(columns=["hasil_prediksi_kg"]).merge(ringkas_up, on="kecamatan", how="left")
-        df_peta["hasil_prediksi_kg"] = df_peta["hasil_prediksi_kg"].fillna(0)
+        if valid_upload:
+            y_pred_up = jalankan_prediksi_array(df_up)
+            df_up["hasil_prediksi_kg"] = y_pred_up.astype(int)
+            df_hasil_excel = df_up
+            mode_excel = True
 
-        fokus_kec = str(df_up["kecamatan"].iloc[0])
-        nilai_fokus = int(df_up["hasil_prediksi_kg"].sum())
-        label_kpi = f"Total Prediksi ({len(df_up)} Baris Excel)"
-        prod_awal_sum = float(df_baseline[df_baseline["kecamatan"].isin(df_up["kecamatan"])]["produksi_awal"].sum())
-        delta_persen = ((nilai_fokus - prod_awal_sum) / prod_awal_sum * 100) if prod_awal_sum > 0 else 0.0
+            ringkas_up = df_up.groupby("kecamatan", as_index=False)["hasil_prediksi_kg"].mean()
+            df_peta = df_peta.drop(columns=["hasil_prediksi_kg"]).merge(ringkas_up, on="kecamatan", how="left")
+            df_peta["hasil_prediksi_kg"] = df_peta["hasil_prediksi_kg"].fillna(0)
+
+            fokus_kec = str(df_up["kecamatan"].iloc[0])
+            nilai_fokus = int(df_up["hasil_prediksi_kg"].sum())
+            label_kpi = f"Total Prediksi ({len(df_up)} Baris Excel)"
+            prod_awal_sum = float(df_baseline[df_baseline["kecamatan"].isin(df_up["kecamatan"])]["produksi_awal"].sum())
+            delta_persen = ((nilai_fokus - prod_awal_sum) / prod_awal_sum * 100) if prod_awal_sum > 0 else 0.0
 
 if not mode_excel:
     kode_kec = le.transform([kecamatan])[0]
@@ -355,11 +405,12 @@ with col_tengah:
             '<div class="section-title">Peta Prediksi Produksi Per Kecamatan (Kab. Garut)</div>',
             unsafe_allow_html=True,
         )
+        df_peta["kecamatan_peta"] = df_peta["kecamatan"].astype(str).str.strip()
 
         fig_map = px.choropleth(
             df_peta,
             geojson=geojson_garut,
-            locations="kecamatan",
+            locations="kecamatan_peta",
             featureidkey="properties.NAME_3",
             color="hasil_prediksi_kg",
             hover_name="kecamatan",
@@ -368,6 +419,7 @@ with col_tengah:
                 "hasil_prediksi_kg": ":,.0f",
                 "pertumbuhan_pct": ":+.1f",
             },
+        
             labels={
                 "hasil_prediksi_kg": "Prediksi (kg)",
                 "pertumbuhan_pct": "Selisih Historis (%)",
@@ -430,7 +482,6 @@ with col_kanan:
                 unsafe_allow_html=True,
             )
 
-    # Grafik 1: Tren Produksi terhadap Luas Lahan (Ha) sesuai model asli
     with st.container(border=True):
         st.markdown(
             f'<div class="section-title">📈 Tren Produksi vs Luas Lahan ({fokus_kec})</div>',
@@ -463,7 +514,6 @@ with col_kanan:
                 hovertemplate="Luas %{x:.1f} Ha: %{y:,.0f} kg<extra></extra>",
             )
         )
-        # Penanda posisi input luas lahan saat ini
         fig_line.add_trace(
             go.Scatter(
                 x=[luas_lahan],
@@ -486,7 +536,6 @@ with col_kanan:
         )
         st.plotly_chart(fig_line, use_container_width=True, config={"displayModeBar": False})
 
-    # Grafik 2 & 3: Top 5 Kecamatan & Proporsi Input
     g_col1, g_col2 = st.columns(2, gap="small")
     with g_col1:
         with st.container(border=True):
@@ -539,7 +588,6 @@ with col_kanan:
             )
             st.plotly_chart(fig_donut, use_container_width=True, config={"displayModeBar": False})
 
-# Tabel hasil jika user mengunggah file Excel
 if mode_excel and df_hasil_excel is not None:
     with st.container(border=True):
         st.markdown('<div class="section-title">✅ Hasil Prediksi File Excel (.xlsx)</div>', unsafe_allow_html=True)
