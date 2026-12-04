@@ -1,5 +1,4 @@
 import json
-import pickle
 import joblib
 import numpy as np
 import pandas as pd
@@ -11,7 +10,7 @@ import streamlit as st
 # 1. KONFIGURASI HALAMAN & GAYA TAMPILAN (SOFT NORDIC SLATE)
 # ---------------------------------------------------------
 st.set_page_config(
-    page_title="Dashboard Prediksi Perikanan Budidaya - Kab. Garut",
+    page_title="Prediksi Produksi Budidaya - Kab. Garut",
     page_icon="🐟",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -20,7 +19,7 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-        /* Menghilangkan ruang kosong berlebih agar muat 1 layar penuh */
+        /* Mengurangi margin bawaan agar muat 1 layar penuh */
         .block-container {
             padding-top: 0.85rem !important;
             padding-bottom: 0.5rem !important;
@@ -73,7 +72,7 @@ st.markdown(
 
         /* Judul Seksi & Metrik */
         .section-title {
-            font-size: 0.86rem;
+            font-size: 0.85rem;
             font-weight: 700;
             color: #E2E8F0;
             text-transform: uppercase;
@@ -101,13 +100,13 @@ st.markdown(
             text-align: center;
         }
         .kpi-number {
-            font-size: 1.42rem;
+            font-size: 1.38rem;
             font-weight: 700;
             color: #4DB6AC;
             line-height: 1.2;
         }
         .kpi-delta {
-            font-size: 0.75rem;
+            font-size: 0.74rem;
             color: #80CBC4;
             margin-top: 0.15rem;
         }
@@ -121,7 +120,7 @@ st.markdown(
             border-radius: 8px !important;
             padding: 0.45rem 1rem !important;
             width: 100%;
-            margin-top: 0.25rem;
+            margin-top: 0.2rem;
         }
         div.stButton > button[kind="primary"]:hover {
             background-color: #80CBC4 !important;
@@ -139,23 +138,15 @@ st.markdown(
 
 
 # ---------------------------------------------------------
-# 2. MEMUAT MODEL, ENCODER, SCALER, DATA, & PETA GEOJSON
+# 2. MEMUAT MODEL, ARTIFACT, DATA HISTORIS, & PETA GEOJSON
 # ---------------------------------------------------------
-def load_pickle_file(filepath):
-    try:
-        return joblib.load(filepath)
-    except Exception:
-        with open(filepath, "rb") as f:
-            return pickle.load(f)
-
-
 @st.cache_resource
 def load_artifacts():
-    model = load_pickle_file("model_regresi_linear.pkl")
-    le_kec = load_pickle_file("label_encoder_kecamatan.pkl")
-    scaler_x = load_pickle_file("scaler_X.pkl")
-    scaler_y = load_pickle_file("scaler_y.pkl")
-    return model, le_kec, scaler_x, scaler_y
+    model = joblib.load("model_regresi_linear.pkl")
+    scaler_X = joblib.load("scaler_X.pkl")
+    scaler_y = joblib.load("scaler_y.pkl")
+    le = joblib.load("label_encoder_kecamatan.pkl")
+    return model, scaler_X, scaler_y, le
 
 
 @st.cache_data
@@ -167,43 +158,48 @@ def load_data_and_map():
     return df, geojson
 
 
-model, le_kec, scaler_x, scaler_y = load_artifacts()
+model, scaler_X, scaler_y, le = load_artifacts()
 df_hist, geojson_garut = load_data_and_map()
 
-FITUR_X = [
-    "tahun",
-    "kecamatan",
+# Urutan kolom fitur persis sesuai model yang dilatih
+KOLOM_MODEL = [
     "jumlah_komoditas",
     "pelaku_budidaya",
-    "jumlah_benih",
     "luas_lahan",
+    "jumlah_benih",
+    "kode_kec",
 ]
 
 
-def jalankan_prediksi(df_input: pd.DataFrame) -> np.ndarray:
-    data = df_input[FITUR_X].copy()
-    data["kecamatan"] = le_kec.transform(data["kecamatan"].astype(str))
-
-    # Menyesuaikan nama & urutan kolom otomatis agar sama persis dengan scaler_X.pkl
-    if hasattr(scaler_x, "feature_names_in_"):
-        kolom_sesuai = {}
-        for col_asli in scaler_x.feature_names_in_:
-            col_norm = str(col_asli).strip().lower().replace(" ", "_")
-            if "kecamatan" in col_norm:
-                kolom_sesuai[col_asli] = data["kecamatan"]
-            elif col_norm in data.columns:
-                kolom_sesuai[col_asli] = data[col_norm]
-            else:
-                st.error(f"Kolom '{col_asli}' pada scaler_X tidak ditemukan di data input.")
-                st.stop()
-        X_siap = pd.DataFrame(kolom_sesuai)
-    else:
-        X_siap = data.to_numpy()
-
-    X_scaled = scaler_x.transform(X_siap)
-    y_pred_scaled = model.predict(X_scaled)
-    y_pred = scaler_y.inverse_transform(np.array(y_pred_scaled).reshape(-1, 1)).flatten()
+def jalankan_prediksi_array(X_df: pd.DataFrame) -> np.ndarray:
+    X_ordered = X_df[KOLOM_MODEL].astype(float)
+    X_scaled = scaler_X.transform(X_ordered)
+    y_scaled = model.predict(X_scaled)
+    y_pred = scaler_y.inverse_transform(y_scaled.reshape(-1, 1)).flatten()
     return np.maximum(y_pred, 0)
+
+
+# Menyiapkan data baseline tiap kecamatan dari data.xlsx untuk peta awal
+df_work = df_hist.copy()
+if "kecamatan" not in df_work.columns and "kode_kec" in df_work.columns:
+    df_work["kecamatan"] = le.inverse_transform(df_work["kode_kec"].astype(int))
+elif "kecamatan" in df_work.columns:
+    df_work["kecamatan"] = df_work["kecamatan"].astype(str).str.strip()
+    if "kode_kec" not in df_work.columns:
+        df_work["kode_kec"] = le.transform(df_work["kecamatan"])
+
+if "tahun" in df_work.columns:
+    df_work = df_work.sort_values("tahun")
+
+df_baseline = df_work.groupby("kecamatan", as_index=False).last()
+kolom_target_hist = next(
+    (c for c in ["hasil_produksi", "produksi", "hasil_produksi_kg"] if c in df_baseline.columns),
+    None,
+)
+if kolom_target_hist:
+    df_baseline["produksi_awal"] = pd.to_numeric(df_baseline[kolom_target_hist], errors="coerce").fillna(0)
+else:
+    df_baseline["produksi_awal"] = jalankan_prediksi_array(df_baseline)
 
 
 # ---------------------------------------------------------
@@ -213,8 +209,8 @@ st.markdown(
     """
     <div class="dashboard-header">
         <div>
-            <p class="header-title">DASHBOARD PREDIKSI PRODUKSI PERIKANAN BUDIDAYA</p>
-            <p class="header-subtitle">Kabupaten Garut &bull; Model Regresi Linear Berganda (5-Fold Cross Validation)</p>
+            <p class="header-title">DASHBOARD PREDIKSI HASIL PRODUKSI BUDIDAYA</p>
+            <p class="header-subtitle">Kabupaten Garut &bull; Regresi Linear Berganda (5-Fold Cross Validation)</p>
         </div>
         <div class="status-badge">&#9679; Model Prediksi Aktif</div>
     </div>
@@ -222,43 +218,26 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+
 # ---------------------------------------------------------
 # 4. TATA LETAK 3 KOLOM UTAMA (KIRI - TENGAH - KANAN)
 # ---------------------------------------------------------
 col_kiri, col_tengah, col_kanan = st.columns([1.08, 1.32, 1.15], gap="medium")
-
-daftar_kecamatan = sorted(list(le_kec.classes_))
-tahun_terakhir = int(df_hist["tahun"].max())
-
-df_baseline = (
-    df_hist.sort_values("tahun")
-    .groupby("kecamatan", as_index=False)
-    .last()[
-        [
-            "kecamatan",
-            "jumlah_komoditas",
-            "pelaku_budidaya",
-            "jumlah_benih",
-            "luas_lahan",
-            "hasil_produksi",
-        ]
-    ]
-)
-df_baseline.rename(columns={"hasil_produksi": "produksi_awal"}, inplace=True)
+daftar_kecamatan = list(le.classes_)
 
 # ==================== KOLOM KIRI ====================
 with col_kiri:
     with st.container(border=True):
-        st.markdown('<div class="section-title">Spesifikasi & Evaluasi Model</div>', unsafe_allow_html=True)
+        st.markdown('<div class="section-title">Informasi & Evaluasi Model</div>', unsafe_allow_html=True)
         c1, c2 = st.columns(2)
         with c1:
             st.markdown('<div class="sub-label">Algoritma</div><div class="sub-value">Regresi Linear Berganda</div>', unsafe_allow_html=True)
-            st.markdown(f'<div class="sub-label">Dataset</div><div class="sub-value">{len(df_hist)} Data</div>', unsafe_allow_html=True)
+            st.markdown('<div class="sub-label">Dataset</div><div class="sub-value">168 Data</div>', unsafe_allow_html=True)
         with c2:
-            st.markdown(f'<div class="sub-label">Periode Data</div><div class="sub-value">{int(df_hist["tahun"].min())}–{tahun_terakhir}</div>', unsafe_allow_html=True)
+            st.markdown('<div class="sub-label">Periode Data</div><div class="sub-value">2020–2023</div>', unsafe_allow_html=True)
             st.markdown('<div class="sub-label">Validasi Model</div><div class="sub-value">5-Fold Cross Validation</div>', unsafe_allow_html=True)
 
-        st.markdown('<div class="sub-label" style="margin-top:0.15rem;">Metrik Evaluasi Model</div>', unsafe_allow_html=True)
+        st.markdown('<div class="sub-label" style="margin-top:0.15rem;">Hasil Evaluasi Model</div>', unsafe_allow_html=True)
         m1, m2, m3, m4, m5 = st.columns(5)
         metrik_list = [
             (m1, "RMSE", "0.0250"),
@@ -277,96 +256,103 @@ with col_kiri:
                 )
 
     with st.container(border=True):
-        st.markdown('<div class="section-title">Prediksi dari File Excel (.xlsx)</div>', unsafe_allow_html=True)
+        st.markdown('<div class="section-title">📂 Prediksi dari File Excel</div>', unsafe_allow_html=True)
         uploaded_file = st.file_uploader(
-            "Unggah file Excel dengan kolom sesuai template",
+            "Upload file Excel (.xlsx)",
             type=["xlsx"],
             label_visibility="collapsed",
         )
 
     with st.container(border=True):
-        st.markdown('<div class="section-title">Simulasi Prediksi Manual</div>', unsafe_allow_html=True)
+        st.markdown('<div class="section-title">✍️ Prediksi Manual</div>', unsafe_allow_html=True)
+        kecamatan = st.selectbox("Nama Kecamatan", options=daftar_kecamatan, index=0)
+
+        # Mengambil nilai awal dari data historis kecamatan terpilih
+        row_def = df_baseline[df_baseline["kecamatan"] == kecamatan]
+        def_kom = int(row_def["jumlah_komoditas"].values[0]) if not row_def.empty else 5
+        def_pel = int(row_def["pelaku_budidaya"].values[0]) if not row_def.empty else 100
+        def_luas = float(row_def["luas_lahan"].values[0]) if not row_def.empty else 10.0
+        def_ben = int(row_def["jumlah_benih"].values[0]) if not row_def.empty else 10000
+
         f_col1, f_col2 = st.columns(2)
         with f_col1:
-            kec_pilih = st.selectbox("Nama Kecamatan", daftar_kecamatan, index=0)
+            jumlah_komoditas = st.number_input("Jumlah Komoditas", min_value=0, value=def_kom, step=1)
+            luas_lahan = st.number_input("Luas Lahan (Ha)", min_value=0.0, value=def_luas, step=0.1)
         with f_col2:
-            tahun_pilih = st.number_input("Tahun Prediksi", min_value=2020, max_value=2035, value=tahun_terakhir + 1, step=1)
+            pelaku_budidaya = st.number_input("Jumlah Pelaku Budidaya", min_value=0, value=def_pel, step=1)
+            jumlah_benih = st.number_input("Jumlah Benih", min_value=0, value=def_ben, step=1000)
 
-        row_default = df_baseline[df_baseline["kecamatan"] == kec_pilih]
-        def_kom = int(row_default["jumlah_komoditas"].values[0]) if not row_default.empty else 5
-        def_pel = int(row_default["pelaku_budidaya"].values[0]) if not row_default.empty else 100
-        def_ben = float(row_default["jumlah_benih"].values[0]) if not row_default.empty else 10000.0
-        def_luas = float(row_default["luas_lahan"].values[0]) if not row_default.empty else 50.0
+        submit = st.button("🔍 PREDIKSI PRODUKSI", type="primary")
 
-        f_col3, f_col4 = st.columns(2)
-        with f_col3:
-            in_komoditas = st.number_input("Jumlah Komoditas", min_value=1, value=def_kom, step=1)
-            in_benih = st.number_input("Jumlah Benih", min_value=0.0, value=def_ben, step=1000.0, format="%.0f")
-        with f_col4:
-            in_pelaku = st.number_input("Pelaku Budidaya", min_value=0, value=def_pel, step=10)
-            in_luas_lahan = st.number_input("Luas Lahan", min_value=0.0, value=def_luas, step=1.0, format="%.2f")
-
-        btn_prediksi = st.button("HITUNG & SIMULASI PREDIKSI", type="primary")
 
 # ---------------------------------------------------------
-# 5. PROSES KALKULASI PREDIKSI (EXCEL / SIMULASI MANUAL)
+# 5. PROSES KALKULASI PREDIKSI (EXCEL & MANUAL)
 # ---------------------------------------------------------
 df_peta = df_baseline.copy()
-df_peta["tahun"] = tahun_pilih
-df_peta["hasil_prediksi"] = jalankan_prediksi(df_peta)
+df_peta["hasil_prediksi_kg"] = jalankan_prediksi_array(df_peta)
+
+mode_excel = False
+df_hasil_excel = None
 
 if uploaded_file is not None:
     df_up = pd.read_excel(uploaded_file)
     df_up.columns = df_up.columns.str.strip().str.lower()
-    if all(col in df_up.columns for col in FITUR_X):
-        df_up["hasil_prediksi"] = jalankan_prediksi(df_up)
-        ringkas_up = df_up.groupby("kecamatan", as_index=False)["hasil_prediksi"].mean()
-        df_peta = df_peta.drop(columns=["hasil_prediksi"]).merge(ringkas_up, on="kecamatan", how="left")
-        df_peta["hasil_prediksi"] = df_peta["hasil_prediksi"].fillna(0)
-        fokus_kec = df_up["kecamatan"].iloc[0]
-        nilai_fokus = float(df_up["hasil_prediksi"].sum())
-        label_kpi = f"Total Estimasi ({len(df_up)} Baris Excel)"
-        produksi_lalu = float(df_baseline[df_baseline["kecamatan"].isin(df_up["kecamatan"])]["produksi_awal"].sum())
-        delta_persen = ((nilai_fokus - produksi_lalu) / produksi_lalu * 100) if produksi_lalu > 0 else 0.0
-    else:
-        st.error(f"Kolom Excel tidak sesuai. Pastikan memuat: {', '.join(FITUR_X)}")
-        fokus_kec = kec_pilih
-        nilai_fokus = float(df_peta.loc[df_peta["kecamatan"] == fokus_kec, "hasil_prediksi"].values[0])
-        label_kpi = f"Estimasi Kec. {fokus_kec} ({tahun_pilih})"
-        delta_persen = 0.0
-else:
-    df_manual = pd.DataFrame(
-        [
-            {
-                "tahun": tahun_pilih,
-                "kecamatan": kec_pilih,
-                "jumlah_komoditas": in_komoditas,
-                "pelaku_budidaya": in_pelaku,
-                "jumlah_benih": in_benih,
-                "luas_lahan": in_luas_lahan,
-            }
-        ]
-    )
-    hasil_manual = float(jalankan_prediksi(df_manual)[0])
-    df_peta.loc[df_peta["kecamatan"] == kec_pilih, "hasil_prediksi"] = hasil_manual
 
-    fokus_kec = kec_pilih
-    nilai_fokus = hasil_manual
-    label_kpi = f"Estimasi Kec. {fokus_kec} ({tahun_pilih})"
+    kolom_numerik_wajib = ["jumlah_komoditas", "pelaku_budidaya", "luas_lahan", "jumlah_benih"]
+    kolom_hilang = set(kolom_numerik_wajib) - set(df_up.columns)
+
+    if kolom_hilang or ("kode_kec" not in df_up.columns and "kecamatan" not in df_up.columns):
+        st.error("❌ Kolom wajib tidak lengkap. Pastikan memuat: jumlah_komoditas, pelaku_budidaya, luas_lahan, jumlah_benih, dan kode_kec (atau kecamatan).")
+    else:
+        if "kode_kec" not in df_up.columns and "kecamatan" in df_up.columns:
+            df_up["kecamatan"] = df_up["kecamatan"].astype(str).str.strip()
+            df_up["kode_kec"] = le.transform(df_up["kecamatan"])
+        elif "kecamatan" not in df_up.columns and "kode_kec" in df_up.columns:
+            df_up["kecamatan"] = le.inverse_transform(df_up["kode_kec"].astype(int))
+
+        y_pred_up = jalankan_prediksi_array(df_up)
+        df_up["hasil_prediksi_kg"] = y_pred_up.astype(int)
+        df_hasil_excel = df_up
+        mode_excel = True
+
+        # Perbarui nilai peta berdasarkan data Excel yang diunggah
+        ringkas_up = df_up.groupby("kecamatan", as_index=False)["hasil_prediksi_kg"].mean()
+        df_peta = df_peta.drop(columns=["hasil_prediksi_kg"]).merge(ringkas_up, on="kecamatan", how="left")
+        df_peta["hasil_prediksi_kg"] = df_peta["hasil_prediksi_kg"].fillna(0)
+
+        fokus_kec = str(df_up["kecamatan"].iloc[0])
+        nilai_fokus = int(df_up["hasil_prediksi_kg"].sum())
+        label_kpi = f"Total Prediksi ({len(df_up)} Baris Excel)"
+        prod_awal_sum = float(df_baseline[df_baseline["kecamatan"].isin(df_up["kecamatan"])]["produksi_awal"].sum())
+        delta_persen = ((nilai_fokus - prod_awal_sum) / prod_awal_sum * 100) if prod_awal_sum > 0 else 0.0
+
+if not mode_excel:
+    kode_kec = le.transform([kecamatan])[0]
+    X_new = pd.DataFrame(
+        [[jumlah_komoditas, pelaku_budidaya, luas_lahan, jumlah_benih, kode_kec]],
+        columns=KOLOM_MODEL,
+    )
+    y_pred = float(jalankan_prediksi_array(X_new)[0])
+    df_peta.loc[df_peta["kecamatan"] == kecamatan, "hasil_prediksi_kg"] = y_pred
+
+    fokus_kec = kecamatan
+    nilai_fokus = int(y_pred)
+    label_kpi = f"Prediksi Kec. {fokus_kec}"
     prod_sebelumnya = float(df_baseline.loc[df_baseline["kecamatan"] == fokus_kec, "produksi_awal"].values[0])
     delta_persen = ((nilai_fokus - prod_sebelumnya) / prod_sebelumnya * 100) if prod_sebelumnya > 0 else 0.0
 
 df_peta["pertumbuhan_pct"] = np.where(
     df_peta["produksi_awal"] > 0,
-    ((df_peta["hasil_prediksi"] - df_peta["produksi_awal"]) / df_peta["produksi_awal"]) * 100,
+    ((df_peta["hasil_prediksi_kg"] - df_peta["produksi_awal"]) / df_peta["produksi_awal"]) * 100,
     0,
 )
+
 
 # ==================== KOLOM TENGAH (PETA GARUT) ====================
 with col_tengah:
     with st.container(border=True):
         st.markdown(
-            f'<div class="section-title">Peta Prediksi Produksi Kabupaten Garut ({tahun_pilih})</div>',
+            '<div class="section-title">Peta Prediksi Produksi Per Kecamatan (Kab. Garut)</div>',
             unsafe_allow_html=True,
         )
 
@@ -375,16 +361,16 @@ with col_tengah:
             geojson=geojson_garut,
             locations="kecamatan",
             featureidkey="properties.NAME_3",
-            color="hasil_prediksi",
+            color="hasil_prediksi_kg",
             hover_name="kecamatan",
             hover_data={
                 "kecamatan": False,
-                "hasil_prediksi": ":,.2f",
+                "hasil_prediksi_kg": ":,.0f",
                 "pertumbuhan_pct": ":+.1f",
             },
             labels={
-                "hasil_prediksi": "Prediksi (Ton)",
-                "pertumbuhan_pct": "Perubahan (%)",
+                "hasil_prediksi_kg": "Prediksi (kg)",
+                "pertumbuhan_pct": "Selisih Historis (%)",
             },
             color_continuous_scale=["#1D353C", "#2A6F6B", "#4DB6AC", "#A7F3D0"],
         )
@@ -405,7 +391,7 @@ with col_tengah:
             font=dict(color="#E2E8F0", size=11),
             height=485,
             coloraxis_colorbar=dict(
-                title=dict(text="Ton", font=dict(size=11, color="#CBD5E1")),
+                title=dict(text="Produksi (kg)", font=dict(size=10.5, color="#CBD5E1")),
                 orientation="h",
                 yanchor="bottom",
                 y=0.01,
@@ -413,10 +399,11 @@ with col_tengah:
                 x=0.5,
                 len=0.75,
                 thickness=10,
-                tickfont=dict(size=10, color="#CBD5E1"),
+                tickfont=dict(size=9.5, color="#CBD5E1"),
             ),
         )
         st.plotly_chart(fig_map, use_container_width=True, config={"displayModeBar": False})
+
 
 # ==================== KOLOM KANAN (KPI & GRAFIK) ====================
 with col_kanan:
@@ -428,8 +415,8 @@ with col_kanan:
             st.markdown(
                 f'<div class="metric-box">'
                 f'<div class="sub-label">{label_kpi}</div>'
-                f'<div class="kpi-number">{nilai_fokus:,.2f} TON</div>'
-                f'<div class="kpi-delta">({tanda}{delta_persen:.1f}% dari tahun {tahun_terakhir})</div>'
+                f'<div class="kpi-number">{nilai_fokus:,} kg</div>'
+                f'<div class="kpi-delta">(&asymp; {nilai_fokus/1000:,.2f} Ton &bull; {tanda}{delta_persen:.1f}%)</div>'
                 f"</div>",
                 unsafe_allow_html=True,
             )
@@ -443,31 +430,48 @@ with col_kanan:
                 unsafe_allow_html=True,
             )
 
+    # Grafik 1: Tren Produksi terhadap Luas Lahan (Ha) sesuai model asli
     with st.container(border=True):
         st.markdown(
-            f'<div class="section-title">Tren Produksi Kec. {fokus_kec}</div>',
+            f'<div class="section-title">📈 Tren Produksi vs Luas Lahan ({fokus_kec})</div>',
             unsafe_allow_html=True,
         )
-        df_tren = df_hist[df_hist["kecamatan"] == fokus_kec].sort_values("tahun")[["tahun", "hasil_produksi"]].copy()
-        df_tren["jenis"] = "Historis"
+        kode_kec_aktif = le.transform([fokus_kec])[0]
+        luas_aktif = max(float(luas_lahan), 1.0)
+        luas_range = np.linspace(max(0.5, luas_aktif * 0.5), luas_aktif * 1.5, 10)
 
-        df_titik_pred = pd.DataFrame(
-            [{"tahun": tahun_pilih, "hasil_produksi": nilai_fokus, "jenis": "Prediksi"}]
+        df_sim_luas = pd.DataFrame(
+            {
+                "jumlah_komoditas": [jumlah_komoditas] * len(luas_range),
+                "pelaku_budidaya": [pelaku_budidaya] * len(luas_range),
+                "luas_lahan": luas_range,
+                "jumlah_benih": [jumlah_benih] * len(luas_range),
+                "kode_kec": [kode_kec_aktif] * len(luas_range),
+            }
         )
-        df_gabung = pd.concat([df_tren, df_titik_pred], ignore_index=True)
+        hasil_tren = jalankan_prediksi_array(df_sim_luas)
 
         fig_line = go.Figure()
         fig_line.add_trace(
             go.Scatter(
-                x=df_gabung["tahun"],
-                y=df_gabung["hasil_produksi"],
+                x=luas_range,
+                y=hasil_tren,
                 mode="lines+markers",
+                name="Simulasi",
                 line=dict(color="#4DB6AC", width=2.5),
-                marker=dict(
-                    size=[7 if j == "Historis" else 10 for j in df_gabung["jenis"]],
-                    color=["#4DB6AC" if j == "Historis" else "#FBBF24" for j in df_gabung["jenis"]],
-                ),
-                hovertemplate="Tahun %{x}: %{y:,.2f} Ton<extra></extra>",
+                marker=dict(size=6, color="#4DB6AC"),
+                hovertemplate="Luas %{x:.1f} Ha: %{y:,.0f} kg<extra></extra>",
+            )
+        )
+        # Penanda posisi input luas lahan saat ini
+        fig_line.add_trace(
+            go.Scatter(
+                x=[luas_lahan],
+                y=[nilai_fokus if not mode_excel else hasil_tren[len(hasil_tren) // 2]],
+                mode="markers",
+                name="Input Aktif",
+                marker=dict(size=10, color="#FBBF24", line=dict(width=1.5, color="#152026")),
+                hovertemplate="Input Saat Ini (%{x:.1f} Ha): %{y:,.0f} kg<extra></extra>",
             )
         )
         fig_line.update_layout(
@@ -476,20 +480,21 @@ with col_kanan:
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(0,0,0,0)",
             font=dict(color="#CBD5E1", size=10),
-            xaxis=dict(dtick=1, gridcolor="#3E505B", zeroline=False),
+            xaxis=dict(title=dict(text="Luas Lahan (Ha)", font=dict(size=9.5)), gridcolor="#3E505B", zeroline=False),
             yaxis=dict(gridcolor="#3E505B", zeroline=False),
             showlegend=False,
         )
         st.plotly_chart(fig_line, use_container_width=True, config={"displayModeBar": False})
 
+    # Grafik 2 & 3: Top 5 Kecamatan & Proporsi Input
     g_col1, g_col2 = st.columns(2, gap="small")
     with g_col1:
         with st.container(border=True):
-            st.markdown('<div class="section-title" style="font-size:0.76rem;">Top 5 Kecamatan</div>', unsafe_allow_html=True)
-            top5 = df_peta.nlargest(5, "hasil_prediksi").sort_values("hasil_prediksi", ascending=True)
+            st.markdown('<div class="section-title" style="font-size:0.76rem;">Top 5 Kecamatan (kg)</div>', unsafe_allow_html=True)
+            top5 = df_peta.nlargest(5, "hasil_prediksi_kg").sort_values("hasil_prediksi_kg", ascending=True)
             fig_bar = px.bar(
                 top5,
-                x="hasil_prediksi",
+                x="hasil_prediksi_kg",
                 y="kecamatan",
                 orientation="h",
                 color_discrete_sequence=["#4DB6AC"],
@@ -503,17 +508,22 @@ with col_kanan:
                 xaxis=dict(visible=False),
                 yaxis=dict(title="", tickfont=dict(size=9.5)),
             )
-            fig_bar.update_traces(hovertemplate="%{y}: %{x:,.1f} Ton<extra></extra>")
+            fig_bar.update_traces(hovertemplate="%{y}: %{x:,.0f} kg<extra></extra>")
             st.plotly_chart(fig_bar, use_container_width=True, config={"displayModeBar": False})
 
     with g_col2:
         with st.container(border=True):
-            st.markdown('<div class="section-title" style="font-size:0.76rem;">Rasio Input Aktif</div>', unsafe_allow_html=True)
+            st.markdown('<div class="section-title" style="font-size:0.76rem;">Proporsi Variabel Input</div>', unsafe_allow_html=True)
             fig_donut = go.Figure(
                 data=[
                     go.Pie(
-                        labels=["Komoditas", "Pelaku", "Benih (rb)", "Luas Lahan"],
-                        values=[in_komoditas, in_pelaku, max(in_benih / 1000.0, 1), max(in_luas_lahan, 1)],
+                        labels=["Komoditas", "Pelaku", "Luas (Ha)", "Benih (rb)"],
+                        values=[
+                            max(jumlah_komoditas, 1),
+                            max(pelaku_budidaya, 1),
+                            max(luas_lahan, 1),
+                            max(jumlah_benih / 1000.0, 1),
+                        ],
                         hole=0.58,
                         marker=dict(colors=["#4DB6AC", "#2A7B76", "#80CBC4", "#1F5E5B"]),
                         textinfo="label",
@@ -528,3 +538,9 @@ with col_kanan:
                 showlegend=False,
             )
             st.plotly_chart(fig_donut, use_container_width=True, config={"displayModeBar": False})
+
+# Tabel hasil jika user mengunggah file Excel
+if mode_excel and df_hasil_excel is not None:
+    with st.container(border=True):
+        st.markdown('<div class="section-title">✅ Hasil Prediksi File Excel (.xlsx)</div>', unsafe_allow_html=True)
+        st.dataframe(df_hasil_excel, use_container_width=True, height=180)
