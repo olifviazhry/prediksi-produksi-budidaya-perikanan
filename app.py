@@ -1,4 +1,3 @@
-import io
 import json
 import pickle
 import joblib
@@ -23,7 +22,7 @@ st.markdown(
     <style>
         /* Menghilangkan ruang kosong berlebih agar muat 1 layar penuh */
         .block-container {
-            padding-top: 0.9rem !important;
+            padding-top: 0.85rem !important;
             padding-bottom: 0.5rem !important;
             padding-left: 1.5rem !important;
             padding-right: 1.5rem !important;
@@ -36,7 +35,7 @@ st.markdown(
             background-color: #2F3E48;
             border: 1px solid #3E505B;
             border-radius: 10px;
-            padding: 0.75rem 0.9rem;
+            padding: 0.7rem 0.9rem;
         }
 
         /* Header Banner */
@@ -45,20 +44,20 @@ st.markdown(
             border: 1px solid #3E505B;
             border-radius: 10px;
             padding: 0.65rem 1.2rem;
-            margin-bottom: 0.75rem;
+            margin-bottom: 0.7rem;
             display: flex;
             justify-content: space-between;
             align-items: center;
         }
         .header-title {
-            font-size: 1.2rem;
+            font-size: 1.18rem;
             font-weight: 700;
             color: #F1F5F9;
             letter-spacing: 0.4px;
             margin: 0;
         }
         .header-subtitle {
-            font-size: 0.8rem;
+            font-size: 0.78rem;
             color: #94A3B8;
             margin: 0;
         }
@@ -74,14 +73,14 @@ st.markdown(
 
         /* Judul Seksi & Metrik */
         .section-title {
-            font-size: 0.88rem;
+            font-size: 0.86rem;
             font-weight: 700;
             color: #E2E8F0;
             text-transform: uppercase;
             letter-spacing: 0.5px;
-            margin-bottom: 0.45rem;
+            margin-bottom: 0.4rem;
             border-bottom: 1px solid #3E505B;
-            padding-bottom: 0.3rem;
+            padding-bottom: 0.25rem;
         }
         .sub-label {
             font-size: 0.72rem;
@@ -89,26 +88,26 @@ st.markdown(
             margin-bottom: 0.1rem;
         }
         .sub-value {
-            font-size: 0.92rem;
+            font-size: 0.9rem;
             font-weight: 600;
             color: #F1F5F9;
-            margin-bottom: 0.35rem;
+            margin-bottom: 0.3rem;
         }
         .metric-box {
             background-color: #243038;
             border: 1px solid #3E505B;
             border-radius: 8px;
-            padding: 0.55rem 0.75rem;
+            padding: 0.5rem 0.75rem;
             text-align: center;
         }
         .kpi-number {
-            font-size: 1.45rem;
+            font-size: 1.42rem;
             font-weight: 700;
             color: #4DB6AC;
             line-height: 1.2;
         }
         .kpi-delta {
-            font-size: 0.76rem;
+            font-size: 0.75rem;
             color: #80CBC4;
             margin-top: 0.15rem;
         }
@@ -122,6 +121,7 @@ st.markdown(
             border-radius: 8px !important;
             padding: 0.45rem 1rem !important;
             width: 100%;
+            margin-top: 0.25rem;
         }
         div.stButton > button[kind="primary"]:hover {
             background-color: #80CBC4 !important;
@@ -129,7 +129,7 @@ st.markdown(
 
         /* Memperkecil label input form agar ringkas */
         label[data-testid="stWidgetLabel"] p {
-            font-size: 0.78rem !important;
+            font-size: 0.76rem !important;
             color: #CBD5E1 !important;
         }
     </style>
@@ -170,7 +170,14 @@ def load_data_and_map():
 model, le_kec, scaler_x, scaler_y = load_artifacts()
 df_hist, geojson_garut = load_data_and_map()
 
-FITUR_X = ["tahun", "kecamatan", "jumlah_komoditas", "pelaku_budidaya", "jumlah_benih"]
+FITUR_X = [
+    "tahun",
+    "kecamatan",
+    "jumlah_komoditas",
+    "pelaku_budidaya",
+    "jumlah_benih",
+    "luas_lahan",
+]
 
 
 def jalankan_prediksi(df_input: pd.DataFrame) -> np.ndarray:
@@ -218,17 +225,24 @@ st.markdown(
 # ---------------------------------------------------------
 # 4. TATA LETAK 3 KOLOM UTAMA (KIRI - TENGAH - KANAN)
 # ---------------------------------------------------------
-col_kiri, col_tengah, col_kanan = st.columns([1.05, 1.35, 1.15], gap="medium")
+col_kiri, col_tengah, col_kanan = st.columns([1.08, 1.32, 1.15], gap="medium")
 
-# Daftar kecamatan valid dari encoder
 daftar_kecamatan = sorted(list(le_kec.classes_))
-
-# Siapkan baseline prediksi seluruh kecamatan untuk tahun target default
 tahun_terakhir = int(df_hist["tahun"].max())
+
 df_baseline = (
     df_hist.sort_values("tahun")
     .groupby("kecamatan", as_index=False)
-    .last()[["kecamatan", "jumlah_komoditas", "pelaku_budidaya", "jumlah_benih", "hasil_produksi"]]
+    .last()[
+        [
+            "kecamatan",
+            "jumlah_komoditas",
+            "pelaku_budidaya",
+            "jumlah_benih",
+            "luas_lahan",
+            "hasil_produksi",
+        ]
+    ]
 )
 df_baseline.rename(columns={"hasil_produksi": "produksi_awal"}, inplace=True)
 
@@ -244,7 +258,7 @@ with col_kiri:
             st.markdown(f'<div class="sub-label">Periode Data</div><div class="sub-value">{int(df_hist["tahun"].min())}–{tahun_terakhir}</div>', unsafe_allow_html=True)
             st.markdown('<div class="sub-label">Validasi Model</div><div class="sub-value">5-Fold Cross Validation</div>', unsafe_allow_html=True)
 
-        st.markdown('<div class="sub-label" style="margin-top:0.2rem;">Metrik Evaluasi Model</div>', unsafe_allow_html=True)
+        st.markdown('<div class="sub-label" style="margin-top:0.15rem;">Metrik Evaluasi Model</div>', unsafe_allow_html=True)
         m1, m2, m3, m4, m5 = st.columns(5)
         metrik_list = [
             (m1, "RMSE", "0.0250"),
@@ -256,9 +270,9 @@ with col_kiri:
         for col_m, label_m, val_m in metrik_list:
             with col_m:
                 st.markdown(
-                    f'<div class="metric-box" style="padding:0.35rem 0.2rem;">'
+                    f'<div class="metric-box" style="padding:0.3rem 0.2rem;">'
                     f'<div class="sub-label" style="font-size:0.65rem;">{label_m}</div>'
-                    f'<div style="font-size:0.82rem;font-weight:700;color:#F1F5F9;">{val_m}</div></div>',
+                    f'<div style="font-size:0.8rem;font-weight:700;color:#F1F5F9;">{val_m}</div></div>',
                     unsafe_allow_html=True,
                 )
 
@@ -278,20 +292,21 @@ with col_kiri:
         with f_col2:
             tahun_pilih = st.number_input("Tahun Prediksi", min_value=2020, max_value=2035, value=tahun_terakhir + 1, step=1)
 
-        # Ambil nilai terakhir kecamatan terpilih sebagai nilai bawaan form
         row_default = df_baseline[df_baseline["kecamatan"] == kec_pilih]
         def_kom = int(row_default["jumlah_komoditas"].values[0]) if not row_default.empty else 5
         def_pel = int(row_default["pelaku_budidaya"].values[0]) if not row_default.empty else 100
         def_ben = float(row_default["jumlah_benih"].values[0]) if not row_default.empty else 10000.0
+        def_luas = float(row_default["luas_lahan"].values[0]) if not row_default.empty else 50.0
 
         f_col3, f_col4 = st.columns(2)
         with f_col3:
             in_komoditas = st.number_input("Jumlah Komoditas", min_value=1, value=def_kom, step=1)
-            in_pelaku = st.number_input("Pelaku Budidaya", min_value=0, value=def_pel, step=10)
-        with f_col4:
             in_benih = st.number_input("Jumlah Benih", min_value=0.0, value=def_ben, step=1000.0, format="%.0f")
-            st.markdown("<div style='height: 27px;'></div>", unsafe_allow_html=True)
-            btn_prediksi = st.button("HITUNG & SIMULASI", type="primary")
+        with f_col4:
+            in_pelaku = st.number_input("Pelaku Budidaya", min_value=0, value=def_pel, step=10)
+            in_luas_lahan = st.number_input("Luas Lahan", min_value=0.0, value=def_luas, step=1.0, format="%.2f")
+
+        btn_prediksi = st.button("HITUNG & SIMULASI PREDIKSI", type="primary")
 
 # ---------------------------------------------------------
 # 5. PROSES KALKULASI PREDIKSI (EXCEL / SIMULASI MANUAL)
@@ -305,7 +320,6 @@ if uploaded_file is not None:
     df_up.columns = df_up.columns.str.strip().str.lower()
     if all(col in df_up.columns for col in FITUR_X):
         df_up["hasil_prediksi"] = jalankan_prediksi(df_up)
-        # Perbarui peta dengan hasil unggahan Excel per kecamatan
         ringkas_up = df_up.groupby("kecamatan", as_index=False)["hasil_prediksi"].mean()
         df_peta = df_peta.drop(columns=["hasil_prediksi"]).merge(ringkas_up, on="kecamatan", how="left")
         df_peta["hasil_prediksi"] = df_peta["hasil_prediksi"].fillna(0)
@@ -321,15 +335,17 @@ if uploaded_file is not None:
         label_kpi = f"Estimasi Kec. {fokus_kec} ({tahun_pilih})"
         delta_persen = 0.0
 else:
-    # Terapkan input form manual ke kecamatan yang dipilih
     df_manual = pd.DataFrame(
-        [{
-            "tahun": tahun_pilih,
-            "kecamatan": kec_pilih,
-            "jumlah_komoditas": in_komoditas,
-            "pelaku_budidaya": in_pelaku,
-            "jumlah_benih": in_benih,
-        }]
+        [
+            {
+                "tahun": tahun_pilih,
+                "kecamatan": kec_pilih,
+                "jumlah_komoditas": in_komoditas,
+                "pelaku_budidaya": in_pelaku,
+                "jumlah_benih": in_benih,
+                "luas_lahan": in_luas_lahan,
+            }
+        ]
     )
     hasil_manual = float(jalankan_prediksi(df_manual)[0])
     df_peta.loc[df_peta["kecamatan"] == kec_pilih, "hasil_prediksi"] = hasil_manual
@@ -387,7 +403,7 @@ with col_tengah:
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(0,0,0,0)",
             font=dict(color="#E2E8F0", size=11),
-            height=455,
+            height=485,
             coloraxis_colorbar=dict(
                 title=dict(text="Ton", font=dict(size=11, color="#CBD5E1")),
                 orientation="h",
@@ -427,7 +443,6 @@ with col_kanan:
                 unsafe_allow_html=True,
             )
 
-    # Grafik 1: Tren Historis + Proyeksi Kecamatan Terpilih
     with st.container(border=True):
         st.markdown(
             f'<div class="section-title">Tren Produksi Kec. {fokus_kec}</div>',
@@ -457,7 +472,7 @@ with col_kanan:
         )
         fig_line.update_layout(
             margin=dict(l=5, r=10, t=5, b=5),
-            height=145,
+            height=155,
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(0,0,0,0)",
             font=dict(color="#CBD5E1", size=10),
@@ -467,7 +482,6 @@ with col_kanan:
         )
         st.plotly_chart(fig_line, use_container_width=True, config={"displayModeBar": False})
 
-    # Grafik 2 & 3: Top 5 Kecamatan & Proporsi Faktor
     g_col1, g_col2 = st.columns(2, gap="small")
     with g_col1:
         with st.container(border=True):
@@ -482,7 +496,7 @@ with col_kanan:
             )
             fig_bar.update_layout(
                 margin=dict(l=0, r=5, t=0, b=0),
-                height=145,
+                height=155,
                 paper_bgcolor="rgba(0,0,0,0)",
                 plot_bgcolor="rgba(0,0,0,0)",
                 font=dict(color="#CBD5E1", size=9.5),
@@ -498,18 +512,18 @@ with col_kanan:
             fig_donut = go.Figure(
                 data=[
                     go.Pie(
-                        labels=["Komoditas", "Pelaku", "Benih (rb)"],
-                        values=[in_komoditas, in_pelaku, max(in_benih / 1000.0, 1)],
+                        labels=["Komoditas", "Pelaku", "Benih (rb)", "Luas Lahan"],
+                        values=[in_komoditas, in_pelaku, max(in_benih / 1000.0, 1), max(in_luas_lahan, 1)],
                         hole=0.58,
-                        marker=dict(colors=["#4DB6AC", "#2A7B76", "#80CBC4"]),
+                        marker=dict(colors=["#4DB6AC", "#2A7B76", "#80CBC4", "#1F5E5B"]),
                         textinfo="label",
-                        textfont=dict(size=9.5, color="#F1F5F9"),
+                        textfont=dict(size=9, color="#F1F5F9"),
                     )
                 ]
             )
             fig_donut.update_layout(
                 margin=dict(l=0, r=0, t=0, b=0),
-                height=145,
+                height=155,
                 paper_bgcolor="rgba(0,0,0,0)",
                 showlegend=False,
             )
