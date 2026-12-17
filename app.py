@@ -11,7 +11,7 @@ import streamlit as st
 # 1. KONFIGURASI HALAMAN & GAYA CSS (LIGHT WEB PORTAL)
 # ---------------------------------------------------------
 st.set_page_config(
-    page_title="SIPRIBUDI Garut — Prediksi Produksi Perikanan Budidaya",
+    page_title="The Fishcasters — Prediksi Produksi Perikanan Budidaya",
     page_icon="🐟",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -68,41 +68,132 @@ st.markdown(
     margin: 0;
 }
 
-/* Hero Banner Beranda */
-.hero-box {
-    background: linear-gradient(125deg, #0F766E 0%, #115E59 60%, #134E4A 100%);
-    border-radius: 16px;
-    padding: 2.4rem 2.2rem;
-    color: #FFFFFF;
-    margin-top: 0.6rem;
-    margin-bottom: 1.2rem;
-    box-shadow: 0 10px 25px rgba(15, 118, 110, 0.14);
+/* Hero Banner Beranda — Paduan Clean Split, Dot-Glow & Editorial */
+.hero-anchor {
+    display: none;
+}
+div[data-testid="stElementContainer"]:has(.hero-anchor),
+div[data-testid="element-container"]:has(.hero-anchor) {
+    display: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: 0 !important;
+}
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.hero-anchor) {
+    background-color: #FFFFFF !important;
+    background-image:
+        radial-gradient(circle at 92% 18%, rgba(20, 184, 166, 0.16), transparent 44%),
+        radial-gradient(circle at 8% 92%, rgba(204, 251, 241, 0.55), transparent 40%),
+        radial-gradient(rgba(15, 118, 110, 0.10) 1px, transparent 1px) !important;
+    background-size: 100% 100%, 100% 100%, 22px 22px !important;
+    border: 1px solid #CCFBF1 !important;
+    border-radius: 18px !important;
+    padding: 2rem 2.15rem !important;
+    margin-top: 0.55rem !important;
+    margin-bottom: 1.25rem !important;
+    box-shadow: 0 12px 30px rgba(15, 118, 110, 0.08) !important;
 }
 .hero-badge {
     display: inline-block;
-    background-color: rgba(255, 255, 255, 0.16);
-    border: 1px solid rgba(255, 255, 255, 0.28);
-    color: #CCFBF1;
+    background-color: #CCFBF1;
+    border: 1px solid #99F6E4;
+    color: #0F766E;
     font-size: 0.74rem;
-    font-weight: 600;
-    padding: 0.25rem 0.75rem;
+    font-weight: 700;
+    padding: 0.3rem 0.85rem;
     border-radius: 999px;
-    margin-bottom: 0.85rem;
-    letter-spacing: 0.3px;
+    margin-bottom: 0.95rem;
+    letter-spacing: 0.25px;
 }
 .hero-title {
-    font-size: 2rem;
-    font-weight: 800;
-    line-height: 1.2;
-    margin: 0 0 0.7rem 0;
-    color: #FFFFFF;
+    font-size: 2.2rem !important;
+    font-weight: 800 !important;
+    line-height: 1.18 !important;
+    color: #0F172A !important;
+    margin: 0 0 0.85rem 0 !important;
+    letter-spacing: -0.025em;
+}
+.hero-accent {
+    color: #0F766E;
 }
 .hero-desc {
-    font-size: 0.96rem;
-    color: #E2E8F0;
-    max-width: 720px;
-    line-height: 1.6;
-    margin: 0;
+    font-size: 0.95rem !important;
+    color: #475569 !important;
+    line-height: 1.65 !important;
+    max-width: 580px;
+    margin: 0 0 1.25rem 0 !important;
+}
+.hero-preview {
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid #CCFBF1;
+    border-radius: 16px;
+    padding: 1.25rem 1.3rem;
+    box-shadow: 0 14px 28px rgba(15, 118, 110, 0.10);
+}
+.preview-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.95rem;
+}
+.preview-label {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #0F172A;
+}
+.preview-pill {
+    font-size: 0.69rem;
+    font-weight: 700;
+    color: #0F766E;
+    background: #CCFBF1;
+    border: 1px solid #99F6E4;
+    padding: 0.18rem 0.6rem;
+    border-radius: 999px;
+}
+.preview-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    height: 82px;
+    padding: 0.4rem 0.2rem 0;
+    border-bottom: 1px solid #E2E8F0;
+    margin-bottom: 0.95rem;
+}
+.p-bar {
+    flex: 1;
+    border-radius: 6px 6px 0 0;
+    background: linear-gradient(180deg, #14B8A6 0%, #0F766E 100%);
+}
+.preview-metrics {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.85rem;
+}
+.pm-item {
+    text-align: center;
+    flex: 1;
+}
+.pm-val {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #0F766E;
+    line-height: 1.2;
+}
+.pm-lbl {
+    font-size: 0.68rem;
+    color: #64748B;
+    margin-top: 0.1rem;
+}
+.preview-foot {
+    border-top: 1px dashed #CBD5E1;
+    padding-top: 0.65rem;
+    text-align: center;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #475569;
 }
 
 /* Kartu Statistik & Konten */
@@ -499,7 +590,7 @@ with nav_brand:
 <div class="brand-wrap">
 <div class="brand-logo">SB</div>
 <div>
-<p class="brand-title">SIPRIBUDI Garut</p>
+<p class="brand-title">The Fishcasters</p>
 <p class="brand-sub">Sistem Prediksi Perikanan Budidaya</p>
 </div>
 </div>
@@ -531,37 +622,67 @@ st.markdown('<hr class="nav-divider">', unsafe_allow_html=True)
 # 5. HALAMAN 1 — BERANDA
 # ---------------------------------------------------------
 if halaman == "Beranda":
-    st.markdown(
-        """
-<div class="hero-box">
+if halaman == "Beranda":
+    with st.container(border=True):
+        st.markdown('<span class="hero-anchor"></span>', unsafe_allow_html=True)
+        h_left, h_right = st.columns([1.45, 0.95], gap="large", vertical_alignment="center")
+
+        with h_left:
+            st.markdown(
+                """
 <div class="hero-badge">Regresi Linear Berganda &bull; Dinas Perikanan dan Peternakan Kab. Garut</div>
-<p class="hero-title">Prediksi Hasil Produksi Perikanan Budidaya Berbasis Web</p>
-<p class="hero-desc">
-Platform analitik terpadu untuk membantu perencanaan dan pemetaan potensi produksi perikanan budidaya di 42 kecamatan Kabupaten Garut menggunakan pemodelan Regresi Linear Berganda dengan validasi 5-Fold Cross Validation.
-</p>
+<div class="hero-title">Prediksi Hasil Produksi <span class="hero-accent">Perikanan Budidaya</span> Berbasis Web</div>
+<div class="hero-desc">Platform analitik terpadu untuk perencanaan dan pemetaan potensi produksi perikanan budidaya di 42 kecamatan Kabupaten Garut dengan validasi 5-Fold Cross Validation.</div>
+""",
+                unsafe_allow_html=True,
+            )
+
+            cta1, cta2, _ = st.columns([1.25, 1.15, 0.2], gap="small")
+            with cta1:
+                st.button(
+                    "Mulai Simulasi Prediksi",
+                    key="hero_cta_prediksi",
+                    type="primary",
+                    use_container_width=True,
+                    on_click=pindah_halaman,
+                    args=("Prediksi",),
+                )
+            with cta2:
+                st.button(
+                    "Jelajahi Peta & Data",
+                    key="hero_cta_peta",
+                    type="secondary",
+                    use_container_width=True,
+                    on_click=pindah_halaman,
+                    args=("Peta & Data",),
+                )
+
+        with h_right:
+            st.markdown(
+                """
+<div class="hero-preview">
+<div class="preview-head">
+<span class="preview-label">Ringkasan Model</span>
+<span class="preview-pill">&#9679; Model Aktif</span>
+</div>
+<div class="preview-bars">
+<div class="p-bar" style="height:36%; opacity:0.42;"></div>
+<div class="p-bar" style="height:52%; opacity:0.56;"></div>
+<div class="p-bar" style="height:44%; opacity:0.50;"></div>
+<div class="p-bar" style="height:68%; opacity:0.72;"></div>
+<div class="p-bar" style="height:82%; opacity:0.86;"></div>
+<div class="p-bar" style="height:100%;"></div>
+</div>
+<div class="preview-metrics">
+<div class="pm-item"><div class="pm-val">92.9%</div><div class="pm-lbl">Akurasi R&sup2;</div></div>
+<div class="pm-item"><div class="pm-val">0.30%</div><div class="pm-lbl">MAPE</div></div>
+<div class="pm-item"><div class="pm-val">42</div><div class="pm-lbl">Kecamatan</div></div>
+</div>
+<div class="preview-foot">168 Data Historis &bull; 2020&ndash;2023 &bull; 5-Fold CV</div>
 </div>
 """,
-        unsafe_allow_html=True,
-    )
-
-    cta1, cta2, _ = st.columns([1.2, 1.2, 2.2], gap="small")
-    with cta1:
-        st.button(
-            "Mulai Simulasi Prediksi",
-            type="primary",
-            use_container_width=True,
-            on_click=pindah_halaman,
-            args=("Prediksi",),
-        )
-    with cta2:
-        st.button(
-            "Jelajahi Peta & Data",
-            type="secondary",
-            use_container_width=True,
-            on_click=pindah_halaman,
-            args=("Peta & Data",),
-        )
-
+                unsafe_allow_html=True,
+            )
     st.markdown("#### Ringkasan Sistem & Model")
     s1, s2, s3, s4 = st.columns(4, gap="medium")
     kartu_stat = [
@@ -1189,7 +1310,7 @@ elif halaman == "Tentang":
         """
 <div class="page-header">
 <p class="page-title">Tentang Sistem & Dokumentasi Model</p>
-<p class="page-subtitle">Informasi metodologi, performa evaluasi, variabel input, dan panduan penggunaan SIPRIBUDI Garut.</p>
+<p class="page-subtitle">Informasi metodologi, performa evaluasi, variabel input, dan panduan penggunaan The Fishcasters.</p>
 </div>
 """,
         unsafe_allow_html=True,
@@ -1272,7 +1393,7 @@ elif halaman == "Tentang":
 st.markdown(
     """
 <div class="web-footer">
-<strong>SIPRIBUDI Garut</strong> &copy; 2026 &bull; Sistem Prediksi Hasil Produksi Perikanan Budidaya<br>
+<strong>The Fishcasters</strong> &copy; 2026 &bull; Sistem Prediksi Hasil Produksi Perikanan Budidaya<br>
 Program Studi Sistem dan Teknologi Informasi &bull; Studi Kasus: Dinas Perikanan dan Peternakan Kabupaten Garut
 </div>
 """,
