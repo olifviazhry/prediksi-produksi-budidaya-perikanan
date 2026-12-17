@@ -622,7 +622,6 @@ st.markdown('<hr class="nav-divider">', unsafe_allow_html=True)
 # 5. HALAMAN 1 — BERANDA
 # ---------------------------------------------------------
 if halaman == "Beranda":
-if halaman == "Beranda":
     with st.container(border=True):
         st.markdown('<span class="hero-anchor"></span>', unsafe_allow_html=True)
         h_left, h_right = st.columns([1.45, 0.95], gap="large", vertical_alignment="center")
