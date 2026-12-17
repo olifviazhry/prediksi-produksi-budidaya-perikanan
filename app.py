@@ -223,6 +223,47 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     color: #64748B;
     line-height: 1.6;
 }
+
+/* Kunci Warna Tombol (Primary & Secondary) */
+.stButton > button[kind="primary"],
+button[data-testid="stBaseButton-primary"] {
+    background-color: #0F766E !important;
+    border: 1px solid #0F766E !important;
+    color: #FFFFFF !important;
+    border-radius: 8px !important;
+}
+.stButton > button[kind="primary"] p,
+button[data-testid="stBaseButton-primary"] p {
+    color: #FFFFFF !important;
+    font-weight: 600 !important;
+}
+.stButton > button[kind="primary"]:hover,
+button[data-testid="stBaseButton-primary"]:hover {
+    background-color: #115E59 !important;
+    border-color: #115E59 !important;
+}
+
+.stButton > button[kind="secondary"],
+button[data-testid="stBaseButton-secondary"] {
+    background-color: #FFFFFF !important;
+    border: 1px solid #CBD5E1 !important;
+    color: #0F172A !important;
+    border-radius: 8px !important;
+}
+.stButton > button[kind="secondary"] p,
+button[data-testid="stBaseButton-secondary"] p {
+    color: #0F172A !important;
+    font-weight: 600 !important;
+}
+.stButton > button[kind="secondary"]:hover,
+button[data-testid="stBaseButton-secondary"]:hover {
+    background-color: #F0FDFA !important;
+    border-color: #0F766E !important;
+}
+.stButton > button[kind="secondary"]:hover p,
+button[data-testid="stBaseButton-secondary"]:hover p {
+    color: #0F766E !important;
+}
 </style>
 """,
     unsafe_allow_html=True,
